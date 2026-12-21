@@ -1,0 +1,13 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OSaltX
+Comment=SaltStack master / minion / salt-api / pillar / state / PKI configuration-hardening auditor
+Exec=OSaltX
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=OCore;
+Keywords=OSaltX;owlsec;security;saltstack;salt;salt-master;salt-minion;salt-api;pillar;eauth;pki;hardening;
+StartupNotify=true
