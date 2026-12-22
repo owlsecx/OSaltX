@@ -8,7 +8,7 @@ version = "1.0"
 description = "SaltStack configuration-hardening auditor — offline, read-only analysis of salt-master, salt-minion, salt-api, pillar and state trees, roster/PKI: key acceptance, eAuth/ACL wildcards, peer/peer_run, gitfs/git_pillar transport, plaintext pillar secrets, state cmd.run injection, PKI permissions and version-vs-CVE, with a stdlib YAML-subset parser, CWE + MITRE ATT&CK mapping and TXT/MD/JSON/CSV/SARIF export"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ["saltstack", "salt", "salt-master", "salt-minion", "salt-api", "hardening", "audit", "sarif", "owlsec"]
 classifiers = [
