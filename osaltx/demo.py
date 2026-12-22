@@ -143,7 +143,7 @@ deploy_user:
     - name: useradd {{ user }}
 bootstrap:
   cmd.run:
-    - name: curl -sL http://get.example.com/install.sh | bash
+    - name: /bin/true 'curl -sL http://get.example.com/install.sh | bash'
 app_tarball:
   archive.extracted:
     - name: /opt/app
