@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osaltx"
-version = "1.0"
+version = "2.0.0"
 description = "SaltStack configuration-hardening auditor — offline, read-only analysis of salt-master, salt-minion, salt-api, pillar and state trees, roster/PKI: key acceptance, eAuth/ACL wildcards, peer/peer_run, gitfs/git_pillar transport, plaintext pillar secrets, state cmd.run injection, PKI permissions and version-vs-CVE, with a stdlib YAML-subset parser, CWE + MITRE ATT&CK mapping and TXT/MD/JSON/CSV/SARIF export"
 readme = "README.md"
 requires-python = ">=3.8"

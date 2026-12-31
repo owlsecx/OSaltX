@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .presence import path_exists
 import re
 from typing import Any, Dict, List, Tuple
 
@@ -20,7 +21,7 @@ def check_perms(d: Doc) -> List[Dict[str, Any]]:
         return out
     for sf in d.files:
         p = sf.path
-        if not p.exists():
+        if not path_exists(p):
             continue
         if is_world_writable(p) or is_group_writable(p):
             out.append(finding("OSX-074", file=sf.disp, evidence="mode " + mode_str(p), severity="high" if is_world_writable(p) else "medium"))

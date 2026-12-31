@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .presence import path_is_dir, path_is_file
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -28,7 +29,7 @@ def _sls_files(p: Path) -> List[Path]:
                 continue
             if len(f.parts) - base_depth > depth:
                 continue
-            if f.is_file():
+            if path_is_file(f):
                 out.append(f)
             if len(out) >= lim:
                 break
@@ -40,30 +41,30 @@ def expand_input(p: Path, kind: str) -> List[Path]:
     """Turn a user-supplied path into the files Salt itself would read."""
     if kind in ("master", "minion"):
         incl = kind + ".d"
-        if p.is_file():
+        if path_is_file(p):
             files = [p]
-            if p.name == kind and (p.parent / incl).is_dir():
-                files += sorted(x for x in (p.parent / incl).glob("*.conf") if x.is_file())
+            if p.name == kind and path_is_dir(p.parent / incl):
+                files += sorted(x for x in (p.parent / incl).glob("*.conf") if path_is_file(x))
             return files
-        if p.is_dir():
+        if path_is_dir(p):
             if p.name == incl:
-                return sorted(x for x in p.glob("*.conf") if x.is_file())
-            files = [p / kind] if (p / kind).is_file() else []
-            if (p / incl).is_dir():
-                files += sorted(x for x in (p / incl).glob("*.conf") if x.is_file())
+                return sorted(x for x in p.glob("*.conf") if path_is_file(x))
+            files = [p / kind] if path_is_file(p / kind) else []
+            if path_is_dir(p / incl):
+                files += sorted(x for x in (p / incl).glob("*.conf") if path_is_file(x))
             return files
         return []
     if kind in ("pillar", "state"):
-        return [p] if p.is_file() else _sls_files(p) if p.is_dir() else []
+        return [p] if path_is_file(p) else _sls_files(p) if path_is_dir(p) else []
     if kind == "roster":
-        return [p] if p.is_file() else ([p / "roster"] if (p / "roster").is_file() else [])
+        return [p] if path_is_file(p) else ([p / "roster"] if path_is_file(p / "roster") else [])
     if kind == "pki":
-        if not p.is_dir():
+        if not path_is_dir(p):
             return []
-        subs = [p / s for s in ("master", "minion") if (p / s).is_dir()]
+        subs = [p / s for s in ("master", "minion") if path_is_dir(p / s)]
         return subs or [p]
     if kind == "install":
-        if p.is_file():
+        if path_is_file(p):
             return [p]
         found: List[Path] = []
         for g in _VERSION_GLOBS:
@@ -74,21 +75,21 @@ def expand_input(p: Path, kind: str) -> List[Path]:
 def discover(base: Path) -> Dict[str, List[Path]]:
     found: Dict[str, List[Path]] = {k: [] for k in KINDS}
     cands = [base / "etc" / "salt", base / "usr" / "local" / "etc" / "salt"]
-    if (base / "master").is_file() or (base / "minion").is_file():
+    if path_is_file(base / "master") or path_is_file(base / "minion"):
         cands.insert(0, base)
     for d in cands:
-        if not d.is_dir():
+        if not path_is_dir(d):
             continue
-        if (d / "master").is_file() or (d / "master.d").is_dir():
+        if path_is_file(d / "master") or path_is_dir(d / "master.d"):
             found["master"].append(d)
-        if (d / "minion").is_file() or (d / "minion.d").is_dir():
+        if path_is_file(d / "minion") or path_is_dir(d / "minion.d"):
             found["minion"].append(d)
-        if (d / "roster").is_file():
+        if path_is_file(d / "roster"):
             found["roster"].append(d / "roster")
-        if (d / "pki").is_dir():
+        if path_is_dir(d / "pki"):
             found["pki"].append(d / "pki")
     for sub, kind in (("srv/salt", "state"), ("srv/pillar", "pillar")):
-        if (base / sub).is_dir():
+        if path_is_dir(base / sub):
             found[kind].append(base / sub)
     for g in _VERSION_GLOBS:
         hits = sorted(base.glob(g))

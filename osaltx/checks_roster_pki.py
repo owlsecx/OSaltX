@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .presence import path_entries, path_is_dir, path_is_file
 import re
 from pathlib import Path
 from typing import Any, Dict, List
@@ -30,7 +31,7 @@ def audit_roster(d: Doc) -> List[Dict[str, Any]]:
             pk = conf.get("priv")
             if pk and CONFIG.get("check_perms", True):
                 rp = d.ctx.real(str(pk))
-                if rp.is_file() and is_world_readable(rp):
+                if path_is_file(rp) and is_world_readable(rp):
                     out.append(finding("OSX-069", file=d.ctx.display(rp), evidence="ssh key mode " + mode_str(rp)))
     return out
 
@@ -68,7 +69,7 @@ def audit_pki(d: Doc) -> List[Dict[str, Any]]:
         try:
             if p.is_symlink():
                 continue
-            if p.is_dir():
+            if path_is_dir(p):
                 if p.name.startswith("minions") or p.name in ("ssh",):
                     if is_world_writable(p) or is_group_writable(p):
                         out.append(finding("OSX-071", file=rel, evidence="mode " + mode_str(p),
@@ -90,7 +91,7 @@ def pki_summary(d: Doc) -> Dict[str, Any]:
     def cnt(sub: str) -> int:
         q = root / sub
         try:
-            return len([x for x in q.iterdir() if x.is_file()]) if q.is_dir() else 0
+            return len([x for x in path_entries(q) if path_is_file(x)]) if path_is_dir(q) else 0
         except OSError:
             return 0
     return {"role": "PKI directory", "mode": mode_str(root), "accepted": str(cnt("minions")),

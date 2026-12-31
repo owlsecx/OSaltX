@@ -1,12 +1,27 @@
 from __future__ import annotations
 
+from .discovery import expand_input
+from .doc_model import Doc
+from .accepted import apply_accepted, load_accepted
+from .compare import DIFF_FORMATS, compare_reports, load_report, render_diff
+from .colours import _strip_ansi
+
+
+
+
+
+
+from .recognise import known_only
+from .presence import denied_notes
+import contextlib
+from .presence import path_exists, path_is_dir, path_is_file
 import argparse
 import csv
 import io
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .colours import set_no_color
 from .config import CONFIG
@@ -37,6 +52,8 @@ _EPILOG = """examples:
   OSaltX --template master > master-hardened.conf
   OSaltX --demo                                           self-test (exit 3 if a detection is missed)
 
+  OSaltX … -o report.html --accept accepted.json      known exceptions stay out of the score
+  OSaltX … --baseline old.json                        what is new, what was resolved
 exit codes: 0 ok · 1 error · 2 --fail-on threshold reached · 3 demo self-test failed
 """
 
@@ -78,8 +95,26 @@ def _list_rules_text(fmt: str) -> str:
     return "\n".join(L)
 
 def _resolve_input(ctx: Ctx, c: str) -> Optional[Path]:
-    p = ctx.real(c) if (ctx.root and c.startswith("/") and not Path(c).expanduser().exists()) else Path(c).expanduser()
-    return p if (p.is_file() or p.is_dir()) else None
+    p = ctx.real(c) if (ctx.root and c.startswith("/") and not path_exists(Path(c).expanduser())) else Path(c).expanduser()
+    return p if (path_is_file(p) or path_is_dir(p)) else None
+
+
+def _show_diff(diff: Dict[str, Any], fmt: str, args: argparse.Namespace) -> int:
+    """Print or save a comparison; --fail-on looks at the new findings."""
+    if fmt not in DIFF_FORMATS:
+        print(f"[ERROR] a comparison cannot be written as {fmt}", file=sys.stderr)
+        return 1
+    rc = 0
+    if fmt != "txt" or args.output:
+        rc = _emit(DIFF_FORMATS[fmt](diff), args.output)
+    else:
+        render_diff(diff)
+    floor = args.fail_on or CONFIG.get("fail_on", "none")
+    if floor != "none" and any(sev_at_least(f["severity"], floor) for f in diff["added"]):
+        print(f"[FAIL] new finding at or above --fail-on '{floor}'", file=sys.stderr)
+        return 2
+    return rc
+
 
 def cli_main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
@@ -101,7 +136,13 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--sarif", action="store_true", help="shortcut for --format sarif")
     parser.add_argument("--md", action="store_true", help="shortcut for --format md")
     parser.add_argument("--csv", action="store_true", help="shortcut for --format csv")
-    parser.add_argument("-o", "--output", help="write report to file")
+    parser.add_argument("--html", action="store_true", help="shortcut for --format html")
+    parser.add_argument("-o", "--output", metavar="FILE",
+                        help="write the report to a file; its ending decides the format")
+    parser.add_argument("--accept", metavar="FILE", help="JSON list of accepted findings (see the README)")
+    parser.add_argument("--baseline", metavar="OLD.json",
+                        help="audit, then show what is new and what was resolved since a saved report")
+    parser.add_argument("--compare", nargs=2, metavar=("OLD.json", "NEW.json"), help="compare two saved reports")
     parser.add_argument("--no-perms", action="store_true", help="skip file / PKI permission checks")
     parser.add_argument("--no-follow", action="store_true", help="do not follow pki_dir / file_roots / pillar_roots")
     parser.add_argument("--show-secrets", action="store_true", help="do not mask secrets in output")
@@ -123,7 +164,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         CONFIG["follow_roots"] = False
     if args.show_secrets:
         CONFIG["show_secrets"] = True
-    fmt = ("json" if args.json else "sarif" if args.sarif else "md" if args.md else "csv" if args.csv else (args.format or "txt"))
+    by_name = Path(args.output).suffix.lower().lstrip(".") if args.output else ""
+    fmt = next((k for k in EXPORTERS if k != "txt" and getattr(args, k, False)), "") or args.format or (
+        by_name if by_name in EXPORTERS else "txt")
+    if args.compare:
+        try:
+            return _show_diff(compare_reports(*map(load_report, args.compare)), fmt, args)
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
 
     if args.list_rules:
         return _emit(_list_rules_text(fmt), args.output)
@@ -136,12 +185,19 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     if args.template:
         return _emit(template_text(args.template), args.output)
     if args.demo:
-        return run_demo(verbose=not args.quiet)
+        if fmt != "txt":
+            print("[ERROR] --demo writes plain text only", file=sys.stderr)
+            return 1
+        if not args.output:
+            return run_demo(verbose=not args.quiet)
+        with contextlib.redirect_stdout(io.StringIO()) as shown_text:
+            rc = run_demo(verbose=not args.quiet)
+        return _emit(_strip_ansi(shown_text.getvalue()), args.output) or rc
     if args.salt_version and not parse_version(args.salt_version):
         print(f"[ERROR] cannot parse --salt-version: {args.salt_version}", file=sys.stderr)
         return 1
 
-    if args.root and not Path(args.root).expanduser().is_dir():
+    if args.root and not path_is_dir(Path(args.root).expanduser()):
         print(f"[ERROR] --root is not a directory: {args.root}", file=sys.stderr)
         return 1
     ctx = Ctx(args.root)
@@ -155,6 +211,7 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
                 print(f"[ERROR] not found: {c}", file=sys.stderr)
                 return 1
             targets[key].append(p)
+    named = {str(p) for p in [p for v in targets.values() for p in v]}
     if args.root or args.scan:
         base = ctx.root if ctx.root else Path("/")
         found = discover(base)
@@ -167,17 +224,48 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
             print(f"[!] no SaltStack configuration discovered under {base}", file=sys.stderr)
     if not any(targets.values()) and not args.salt_version:
         if args.root or args.scan:
-            return 0
+            return 1
         parser.print_help()
         return 0
 
+    accepted = []
+    if args.accept or CONFIG.get("accept_file"):
+        try:
+            accepted = load_accepted(args.accept or CONFIG["accept_file"])
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+    skipped: List[Tuple[Path, str]] = []
+    targets = known_only(targets, skipped, leave=('pki', 'install', 'pillar', 'state', 'roster'))
+    for kind in ("pillar", "state", "roster"):
+        for p in list(targets[kind]):
+            files = expand_input(p, kind)
+            docs = Doc(kind, files, ctx, str(p)).load() if files else None
+            if docs is None or not any(f.data for f in docs.files):
+                skipped.append((p, docs.read_errors[0][1] if docs and docs.read_errors else "no YAML data in it"))
+                targets[kind].remove(p)
+    for p, why in skipped:
+        print(("[ERROR] " if str(p) in named else "[!] skipped, ") + f"not graded: {p} ({why})", file=sys.stderr)
+    if not (any(targets.values()) or args.salt_version):
+        return 1
     result = audit_targets(targets, ctx, args.salt_version)
+    if not result["reports"]:
+        print("[ERROR] nothing to audit", file=sys.stderr)
+        return 1
+    if accepted:
+        result = apply_accepted(result, accepted)
+    result["notes"] = (result.get("notes") or []) + denied_notes()
     min_sev = args.min_severity or CONFIG.get("min_severity", "info")
-    shown = filter_min(result, min_sev)
-
-    rc = 0
+    shown = dict(filter_min(result, min_sev), min_severity=min_sev)
+    if args.baseline:
+        try:
+            return _show_diff(compare_reports(load_report(args.baseline), shown), fmt, args)
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+    rc = 1 if any(str(p) in named for p, _ in skipped) else 0
     if fmt != "txt" or args.output:
-        rc = _emit(EXPORTERS[fmt][0](shown), args.output)
+        rc = _emit(EXPORTERS[fmt][0](shown), args.output) or rc
     else:
         render_result(shown, verbose=not args.quiet)
     fail_on = args.fail_on or CONFIG.get("fail_on", "none")

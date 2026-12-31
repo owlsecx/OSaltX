@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .interrupt import single_interrupt
 import sys
 import traceback
 
@@ -12,6 +13,7 @@ from .menu import main_menu
 # ═══════════════════════════════════════════════════════════════
 
 def main() -> None:
+    single_interrupt()
     if len(sys.argv) > 1:
         try:
             sys.exit(cli_main())

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .presence import path_entries, path_exists, path_is_dir, path_is_file
 import json
 import re
 from pathlib import Path
@@ -21,11 +22,11 @@ from .value_helpers import acl_pairs, as_list, host_scope, is_literal_secret, is
 def _read_real(d: Doc, path_value: str) -> Tuple[Optional[Path], List[str]]:
     rp = d.ctx.real(str(path_value))
     try:
-        if rp.is_file():
+        if path_is_file(rp):
             return rp, rp.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         pass
-    return (rp if rp.exists() else None), []
+    return (rp if path_exists(rp) else None), []
 
 def _broad_autosign(pat: str) -> bool:
     p = pat.strip()
@@ -59,10 +60,10 @@ def check_master_auth(d: Doc) -> List[Dict[str, Any]]:
     if agd:
         rp = d.ctx.real(str(agd))
         broad_g: List[str] = []
-        if rp.is_dir():
+        if path_is_dir(rp):
             try:
-                for gf in sorted(rp.iterdir())[:50]:
-                    if gf.is_file():
+                for gf in sorted(path_entries(rp))[:50]:
+                    if path_is_file(gf):
                         vals = gf.read_text(encoding="utf-8", errors="replace").splitlines()
                         if gf.name in _SPOOFABLE_GRAINS or any(_broad_autosign(v) for v in vals):
                             broad_g.append(gf.name)
@@ -294,7 +295,7 @@ def _api_key_perms(d: Doc, keypath: Any, out: List[Dict[str, Any]]) -> None:
     if not keypath or not CONFIG.get("check_perms", True):
         return
     rp = d.ctx.real(str(keypath))
-    if rp.is_file():
+    if path_is_file(rp):
         if is_world_readable(rp):
             out.append(finding("OSX-069", file=d.ctx.display(rp), evidence="TLS key mode " + mode_str(rp)))
         elif is_group_readable(rp):

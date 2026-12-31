@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .presence import path_is_dir
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -117,7 +118,7 @@ def _follow_master(d: Doc, ctx: Ctx, seen: Set[str], extra: Dict[str, List[Path]
     default_pki = "/etc/salt/pki/" + d.kind
     pki = d.ctx.real(str(d.get("pki_dir", default_pki)))
     beside = bool(d.paths) and any((base / "pki").resolve() == pki.parent.resolve() for base in (d.paths[0].parent, d.paths[0].parent.parent))
-    if (d.has("pki_dir") or ctx.root or beside) and pki.is_dir() and str(pki.resolve()) not in seen:
+    if (d.has("pki_dir") or ctx.root or beside) and path_is_dir(pki) and str(pki.resolve()) not in seen:
         extra["pki"].append(pki)
         seen.add(str(pki.resolve()))
     if d.kind != "master":
@@ -132,7 +133,7 @@ def _follow_master(d: Doc, ctx: Ctx, seen: Set[str], extra: Dict[str, List[Path]
                 if is_templated(s) or (s.rstrip("/") or "/") in _SYS_ROOTS:
                     continue
                 rp = d.ctx.real(s)
-                if rp.is_dir() and str(rp.resolve()) not in seen and (d.has(key) and (ctx.root or rp.is_absolute())):
+                if path_is_dir(rp) and str(rp.resolve()) not in seen and (d.has(key) and (ctx.root or rp.is_absolute())):
                     extra[kind].append(rp)
                     seen.add(str(rp.resolve()))
 
@@ -156,7 +157,7 @@ def audit_targets(targets: Dict[str, List[Path]], ctx: Ctx, salt_version: Option
                 for sub in expand_input(p, "pki"):
                     run("pki", [sub], ctx.display(sub) + "/")
                 continue
-            d = run(kind, expand_input(p, kind), ctx.display(p) + ("/" if p.is_dir() else ""))
+            d = run(kind, expand_input(p, kind), ctx.display(p) + ("/" if path_is_dir(p) else ""))
             if d is not None and kind in ("master", "minion"):
                 versions += [(v, sf.disp) for sf in d.files for v in [find_version_in_text(sf.text)] if v]
                 _follow_master(d, ctx, seen, extra)

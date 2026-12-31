@@ -6,7 +6,7 @@
 # PKI permissions and version-vs-CVE (CVE-2020-11651/11652 and later). Rules map
 # to CWE + MITRE ATT&CK; exports TXT/MD/JSON/CSV/SARIF.
 
-__version__ = "1.0"
+__version__ = "2.0.0"
 __author__  = "khaled.s.haddad"
 __website__ = "owlsec.org"
 __license__ = "GPL-3.0"
